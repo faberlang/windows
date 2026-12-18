@@ -341,56 +341,58 @@ public sealed class FaberWasmInstance : IDisposable
             if (import.ModuleName != "faber_aggregate") continue;
 
             var name = import.Name;
-            var paramCount = fnImport.Parameters.Count;
-            var hasResult = fnImport.Results.Count > 0;
+            var paramKinds = fnImport.Parameters;
+            var resultKinds = fnImport.Results;
+            var paramCount = paramKinds.Count;
+            var hasResult = resultKinds.Count > 0;
 
-            linker.DefineFunction("faber_aggregate", name, Function.FromCallback(_store, (Caller _, ReadOnlySpan<ValueBox> args, Span<ValueBox> results) =>
+            linker.DefineFunction("faber_aggregate", name, (Caller _, ReadOnlySpan<ValueBox> args, Span<ValueBox> results) =>
             {
                 if (name == "genus_id")
                 {
-                    var st = (FaberStructValue)Handles.Get((int)args[0]);
+                    var st = (FaberStructValue)Handles.Get(args[0].AsInt32());
                     results[0] = st.GenusId;
                     return;
                 }
                 if (name.StartsWith("struct_", StringComparison.Ordinal))
                 {
-                    var genusId = (int)args[0];
+                    var genusId = args[0].AsInt32();
                     var fields = new object?[paramCount - 1];
                     for (var i = 1; i < paramCount; i++)
                     {
-                        fields[i - 1] = UnboxValue(args[i]);
+                        fields[i - 1] = UnboxValue(args[i], paramKinds[i]);
                     }
                     results[0] = Handles.Alloc(new FaberStructValue(genusId, fields));
                     return;
                 }
                 if (name.StartsWith("field_i32_to_", StringComparison.Ordinal))
                 {
-                    var st = (FaberStructValue)Handles.Get((int)args[0]);
-                    var slot = (int)args[1];
-                    results[0] = BoxValue(st.Fields[slot], fnImport.Results[0]);
+                    var st = (FaberStructValue)Handles.Get(args[0].AsInt32());
+                    var slot = args[1].AsInt32();
+                    results[0] = BoxValue(st.Fields[slot], resultKinds[0]);
                     return;
                 }
                 if (name.StartsWith("set_field_i32_", StringComparison.Ordinal))
                 {
-                    var st = (FaberStructValue)Handles.Get((int)args[0]);
-                    var slot = (int)args[1];
-                    st.Fields[slot] = UnboxValue(args[2]);
+                    var st = (FaberStructValue)Handles.Get(args[0].AsInt32());
+                    var slot = args[1].AsInt32();
+                    st.Fields[slot] = UnboxValue(args[2], paramKinds[2]);
                     return;
                 }
                 if (hasResult)
                 {
                     results[0] = 0;
                 }
-            }, fnImport.Parameters, fnImport.Results));
+            }, paramKinds, resultKinds);
         }
     }
 
-    private static object? UnboxValue(ValueBox box) => box.Kind switch
+    private static object? UnboxValue(ValueBox box, ValueKind kind) => kind switch
     {
-        ValueKind.Int32 => (int)box,
-        ValueKind.Int64 => (long)box,
-        ValueKind.Float32 => (float)box,
-        ValueKind.Float64 => (double)box,
+        ValueKind.Int32 => box.AsInt32(),
+        ValueKind.Int64 => box.AsInt64(),
+        ValueKind.Float32 => box.AsSingle(),
+        ValueKind.Float64 => box.AsDouble(),
         _ => null,
     };
 
