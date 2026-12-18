@@ -1,0 +1,29 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Windows clipboard (`windows:clipboard/*`) and system URL opening (`windows:url/open`).
+
+answer 'windows:clipboard/get_text' () external → string
+
+answer 'windows:clipboard/set_text' (string text) external → void
+
+answer 'windows:url/open' (string url) external → bool
+
+@ public
+fn get_text() → string {
+    return call 'windows:clipboard/get_text' ⊥ ""
+}
+
+@ public
+fn set_text(string text) → void {
+    call 'windows:clipboard/set_text' (text) ⊥ pass
+}
+
+@ public
+fn open_url(string url) → bool {
+    return call 'windows:url/open' (url) ⊥ false
+}

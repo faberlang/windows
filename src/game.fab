@@ -1,0 +1,156 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# High-frequency Windows game loop, input, packed draw commands, audio, and GPU hooks (`windows:game/*`).
+#
+# Draw commands use a flat packed `list<float>` buffer to avoid per-frame JSON overhead:
+#   - [1.0, r, g, b, a]                             -> clear(r, g, b, a)
+#   - [2.0, x, y, w, h, r, g, b, a]                 -> fill_rect(x, y, w, h, rgba)
+#   - [3.0, cx, cy, radius, r, g, b, a]             -> fill_circle(cx, cy, radius, rgba)
+#   - [4.0, x1, y1, x2, y2, thickness, r, g, b, a]  -> stroke_line(...)
+#   - [5.0, x, y, size, r, g, b, a, sprite_id]      -> draw_sprite(...)
+#   - [6.0, x, y, w, h, r, g, b, a, thickness]      -> stroke_rect(...)
+
+answer 'windows:game/window_create' (list<string> args) external → bool
+
+answer 'windows:game/set_title' (string title) external → void
+
+answer 'windows:game/request_quit' () external → void
+
+answer 'windows:game/delta_secs' () external → float
+
+answer 'windows:game/elapsed_secs' () external → float
+
+answer 'windows:game/frame_index' () external → int
+
+answer 'windows:game/fps' () external → float
+
+answer 'windows:game/viewport' () external → list<float>
+
+answer 'windows:game/input_keys' () external → list<int>
+
+answer 'windows:game/input_key_down' (string key) external → bool
+
+answer 'windows:game/input_mouse' () external → list<float>
+
+answer 'windows:game/input_gamepad' (int index) external → list<float>
+
+answer 'windows:game/draw_commands' (list<float> commands) external → void
+
+answer 'windows:game/draw_text' (list<string> args) external → void
+
+answer 'windows:game/audio_play_tone' (list<float> args) external → void
+
+answer 'windows:game/audio_play_pcm' (list<float> samples) external → void
+
+answer 'windows:game/audio_stop' () external → void
+
+@ public
+const float CMD_CLEAR = 1.0
+
+@ public
+const float CMD_FILL_RECT = 2.0
+
+@ public
+const float CMD_FILL_CIRCLE = 3.0
+
+@ public
+const float CMD_STROKE_LINE = 4.0
+
+@ public
+const float CMD_DRAW_SPRITE = 5.0
+
+@ public
+const float CMD_STROKE_RECT = 6.0
+
+@ public
+fn window_create(string title, int width, int height, bool vsync, string tick_route) → bool {
+    let string v ← when vsync then "true" else "false"
+    return call 'windows:game/window_create' ([title, "§"(width), "§"(height), v, tick_route]) ⊥ false
+}
+
+@ public
+fn set_title(string title) → void {
+    call 'windows:game/set_title' (title) ⊥ pass
+}
+
+@ public
+fn request_quit() → void {
+    call 'windows:game/request_quit' ⊥ pass
+}
+
+@ public
+fn delta_secs() → float {
+    return call 'windows:game/delta_secs' ⊥ 0.0166666667
+}
+
+@ public
+fn elapsed_secs() → float {
+    return call 'windows:game/elapsed_secs' ⊥ 0.0
+}
+
+@ public
+fn frame_index() → int {
+    return call 'windows:game/frame_index' ⊥ 0
+}
+
+@ public
+fn fps() → float {
+    return call 'windows:game/fps' ⊥ 0.0
+}
+
+@ public
+fn viewport() → list<float> {
+    return call 'windows:game/viewport' ⊥ [1280.0, 720.0, 1.0]
+}
+
+@ public
+fn input_keys() → list<int> {
+    return call 'windows:game/input_keys' ⊥ []
+}
+
+@ public
+fn input_key_down(string key) → bool {
+    return call 'windows:game/input_key_down' (key) ⊥ false
+}
+
+# Returns [x, y, dx, dy, buttons_mask, wheel_delta]
+@ public
+fn input_mouse() → list<float> {
+    return call 'windows:game/input_mouse' ⊥ [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+
+# Returns [lx, ly, rx, ry, left_trigger, right_trigger, buttons_mask] (XInput)
+@ public
+fn input_gamepad(int index) → list<float> {
+    return call 'windows:game/input_gamepad' (index) ⊥ [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+
+@ public
+fn draw_commands(list<float> commands) → void {
+    call 'windows:game/draw_commands' (commands) ⊥ pass
+}
+
+@ public
+fn draw_text(string text, float x, float y, float size, string hex_color) → void {
+    call 'windows:game/draw_text' ([text, "§"(x), "§"(y), "§"(size), hex_color]) ⊥ pass
+}
+
+@ public
+fn audio_play_tone(float freq_hz, float duration_secs, float gain) → void {
+    call 'windows:game/audio_play_tone' ([freq_hz, duration_secs, gain]) ⊥ pass
+}
+
+@ public
+fn audio_play_pcm(list<float> samples) → void {
+    call 'windows:game/audio_play_pcm' (samples) ⊥ pass
+}
+
+@ public
+fn audio_stop() → void {
+    call 'windows:game/audio_stop' ⊥ pass
+}

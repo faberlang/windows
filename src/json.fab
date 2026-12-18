@@ -1,0 +1,43 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Cached System.Text.Json dot-path inspection and quoting (`windows:json/*`).
+
+answer 'windows:json/has' (list<string> args) external → bool
+
+answer 'windows:json/get' (list<string> args) external → string
+
+answer 'windows:json/len' (list<string> args) external → int
+
+answer 'windows:json/raw' (list<string> args) external → string
+
+answer 'windows:json/quote' (string text) external → string
+
+@ public
+fn has(string json, string path) → bool {
+    return call 'windows:json/has' ([json, path]) ⊥ false
+}
+
+@ public
+fn get(string json, string path) → string {
+    return call 'windows:json/get' ([json, path]) ⊥ ""
+}
+
+@ public
+fn len(string json, string path) → int {
+    return call 'windows:json/len' ([json, path]) ⊥ 0
+}
+
+@ public
+fn raw(string json, string path) → string {
+    return call 'windows:json/raw' ([json, path]) ⊥ ""
+}
+
+@ public
+fn quote(string text) → string {
+    return call 'windows:json/quote' (text) ⊥ «""»
+}

@@ -1,0 +1,26 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet-windows:
+    name: Build & Test .NET Host (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Restore & build solution
+        run: dotnet build dotnet/Faber.Windows.sln --configuration Release
+      - name: Run xUnit tests
+        run: dotnet test dotnet/Faber.Windows.sln --configuration Release --no-build --verbosity normal
+      - name: Build bouncing-arena host
+        run: dotnet build examples/bouncing-arena/host/BouncingArena.csproj --configuration Release

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# faber-windows — Zero-boilerplate build/check CLI for Faber WebAssembly Windows apps.
+set -euo pipefail
+
+CMD="${1:-build}"
+shift || true
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PKG_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+LIBRARY_HOME="${LIBRARY_HOME:-$(cd "$PKG_ROOT/.." && pwd)}"
+FABER_BIN="${FABER:-faber}"
+ENTRY="src/main.fab"
+OUT="dist"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --entry) ENTRY="$2"; shift 2 ;;
+        --out) OUT="$2"; shift 2 ;;
+        --library-home) LIBRARY_HOME="$2"; shift 2 ;;
+        --faber) FABER_BIN="$2"; shift 2 ;;
+        -h|--help)
+            echo "Usage: faber-windows <build|check> [--entry src/main.fab] [--out dist] [--library-home DIR] [--faber BIN]"
+            exit 0
+            ;;
+        *) echo "faber-windows: unknown argument: $1" >&2; exit 64 ;;
+    esac
+done
+
+if [ "$CMD" = "check" ]; then
+    exec "$FABER_BIN" check --library-home "$LIBRARY_HOME" "$ENTRY"
+elif [ "$CMD" = "build" ]; then
+    mkdir -p "$OUT"
+    "$FABER_BIN" emit -t wasm --library-home "$LIBRARY_HOME" -o "$OUT/app.wasm" "$ENTRY"
+    SIZE=$(wc -c < "$OUT/app.wasm" | tr -d ' ')
+    echo "faber-windows: built $OUT/app.wasm (${SIZE} bytes)"
+else
+    echo "faber-windows: unknown command '$CMD' (expected build or check)" >&2
+    exit 64
+fi

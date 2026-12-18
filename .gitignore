@@ -1,0 +1,10 @@
+dotnet/**/bin/
+dotnet/**/obj/
+examples/**/bin/
+examples/**/obj/
+dist/
+*.wasm
+.vs/
+.vscode/
+.DS_Store
+TestResults/

@@ -1,0 +1,57 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Asynchronous HttpClient (`windows:http/*`) and ClientWebSocket (`windows:ws/*`).
+
+answer 'windows:http/request' (list<string> args) external → bool
+
+answer 'windows:http/cancel' (string id) external → bool
+
+answer 'windows:ws/connect' (list<string> args) external → bool
+
+answer 'windows:ws/send' (list<string> args) external → bool
+
+answer 'windows:ws/ping' (string id) external → bool
+
+answer 'windows:ws/close' (string id) external → bool
+
+answer 'windows:ws/state' (string id) external → string
+
+@ public
+fn request(string id, string method, string url, string headers_json, string body, string done_route) → bool {
+    return call 'windows:http/request' ([id, method, url, headers_json, body, done_route]) ⊥ false
+}
+
+@ public
+fn cancel(string id) → bool {
+    return call 'windows:http/cancel' (id) ⊥ false
+}
+
+@ public
+fn ws_connect(string id, string url, string headers_json, string event_route) → bool {
+    return call 'windows:ws/connect' ([id, url, headers_json, event_route]) ⊥ false
+}
+
+@ public
+fn ws_send(string id, string text) → bool {
+    return call 'windows:ws/send' ([id, text]) ⊥ false
+}
+
+@ public
+fn ws_ping(string id) → bool {
+    return call 'windows:ws/ping' (id) ⊥ false
+}
+
+@ public
+fn ws_close(string id) → bool {
+    return call 'windows:ws/close' (id) ⊥ false
+}
+
+@ public
+fn ws_state(string id) → string {
+    return call 'windows:ws/state' (id) ⊥ "closed"
+}

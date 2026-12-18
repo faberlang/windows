@@ -1,0 +1,20 @@
+[package]
+name = "windows"
+version = "0.1.0"
+edition = "balbus"
+
+[library]
+provider = "windows"
+
+[locale]
+locale = "en"
+
+[paths]
+source = "src"
+
+[build]
+kind = "lib"
+targets = ["clif"]
+
+[routes]
+windows = "@faberlang/windows"

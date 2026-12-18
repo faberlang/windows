@@ -1,0 +1,59 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Windows per-user application settings (`windows:settings/*`),
+# equivalent to `apple:defaults/*`.
+
+answer 'windows:settings/get_string' (string key) external → string
+
+answer 'windows:settings/set_string' (list<string> args) external → void
+
+answer 'windows:settings/get_bool' (string key) external → bool
+
+answer 'windows:settings/set_bool' (list<string> args) external → void
+
+answer 'windows:settings/get_int' (string key) external → int
+
+answer 'windows:settings/set_int' (list<string> args) external → void
+
+answer 'windows:settings/remove' (string key) external → void
+
+@ public
+fn get_string(string key) → string {
+    return call 'windows:settings/get_string' (key) ⊥ ""
+}
+
+@ public
+fn set_string(string key, string value) → void {
+    call 'windows:settings/set_string' ([key, value]) ⊥ pass
+}
+
+@ public
+fn get_bool(string key) → bool {
+    return call 'windows:settings/get_bool' (key) ⊥ false
+}
+
+@ public
+fn set_bool(string key, bool value) → void {
+    let string v ← when value then "true" else "false"
+    call 'windows:settings/set_bool' ([key, v]) ⊥ pass
+}
+
+@ public
+fn get_int(string key) → int {
+    return call 'windows:settings/get_int' (key) ⊥ 0
+}
+
+@ public
+fn set_int(string key, int value) → void {
+    call 'windows:settings/set_int' ([key, "§"(value)]) ⊥ pass
+}
+
+@ public
+fn remove(string key) → void {
+    call 'windows:settings/remove' (key) ⊥ pass
+}

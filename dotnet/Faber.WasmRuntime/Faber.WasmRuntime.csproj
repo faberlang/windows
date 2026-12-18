@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>Faber.WasmRuntime</RootNamespace>
+    <PackageId>Faber.WasmRuntime</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Native .NET Wasmtime runtime for Faber WebAssembly 1.0 modules (faber_rt_v1 + faber_aggregate).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Wasmtime" Version="22.0.0" />
+  </ItemGroup>
+</Project>

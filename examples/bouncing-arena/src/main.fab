@@ -1,0 +1,135 @@
++++ toml
+locale = "en"
+
++++ faber
+# Bouncing Arena — Pure-Faber 60/120Hz game core targeting WebAssembly 1.0 + Faber.Windows.
+#
+# Follows the pure-Faber core architecture:
+# - Pure Faber `ArenaCore` class owns 100% of simulation state (zero module globals)
+# - Typed `@faberlang/windows` external route contracts (`windows:game/*`)
+# - Zero-JSON packed `list<float>` draw command buffers per frame
+# - Native WebAssembly `f64` math (`abs`, `sqrt`, `hypot`, `sin`, `cos`, `atan2`, `lerp`)
+
+import from "windows:game"
+
+@ public
+class ArenaCore {
+    mut float player_x
+    mut float player_y
+    mut float player_vx
+    mut float player_vy
+    mut float orb_x
+    mut float orb_y
+    mut float orb_vx
+    mut float orb_vy
+    mut float pulse_phase
+    mut int score
+}
+
+fn clamp_f(float v, float lo, float hi) → float {
+    if v ≺ lo then return lo
+    if v ≻ hi then return hi
+    return v
+}
+
+fn read_move_axis(string neg_a, string neg_b, string pos_a, string pos_b) → float {
+    mut float axis ← 0.0
+
+    if game.input_key_down(neg_a) or game.input_key_down(neg_b) then axis ← axis - 1.0
+
+    if game.input_key_down(pos_a) or game.input_key_down(pos_b) then axis ← axis + 1.0
+
+    return axis
+}
+
+fn step_player(mut ArenaCore world, float dt, float width, float height) → void {
+    mut float ax ← read_move_axis("A", "Left", "D", "Right")
+    mut float ay ← read_move_axis("W", "Up", "S", "Down")
+    let float mag ← ax.hypot(ay)
+
+    if mag ≻ 0.0 {
+        ax ← ax / mag
+        ay ← ay / mag
+    }
+
+    let float speed ← 460.0
+    let float blend ← clamp_f(dt * 12.0, 0.0, 1.0)
+    world.player_vx ← world.player_vx.lerp(ax * speed, blend)
+    world.player_vy ← world.player_vy.lerp(ay * speed, blend)
+    world.player_x ← clamp_f(world.player_x + world.player_vx * dt, 24.0, width - 24.0)
+    world.player_y ← clamp_f(world.player_y + world.player_vy * dt, 24.0, height - 24.0)
+}
+
+fn step_orb(mut ArenaCore world, float dt, float width, float height) → void {
+    world.orb_x ← world.orb_x + world.orb_vx * dt
+    world.orb_y ← world.orb_y + world.orb_vy * dt
+
+    if world.orb_x ≺ 18.0 or world.orb_x ≻ width - 18.0 {
+        world.orb_vx ← -world.orb_vx
+        world.orb_x ← clamp_f(world.orb_x, 18.0, width - 18.0)
+    }
+
+    if world.orb_y ≺ 18.0 or world.orb_y ≻ height - 18.0 {
+        world.orb_vy ← -world.orb_vy
+        world.orb_y ← clamp_f(world.orb_y, 18.0, height - 18.0)
+    }
+}
+
+fn check_orb_capture(mut ArenaCore world, float width, float height) → void {
+    let float dx ← world.player_x - world.orb_x
+    let float dy ← world.player_y - world.orb_y
+
+    if dx.hypot(dy) ≺ 42.0 {
+        world.score ↑
+        let float angle ← dy.atan2(dx) + 1.2
+        let float boost ← 260.0 + (world.score ↦ float) * 8.0
+        world.orb_vx ← angle.cos() * boost
+        world.orb_vy ← angle.sin() * boost
+        world.orb_x ← clamp_f(width - world.player_x, 60.0, width - 60.0)
+        world.orb_y ← clamp_f(height - world.player_y, 60.0, height - 60.0)
+        game.audio_play_tone(440.0 + (world.score ↦ float) * 22.0, 0.08, 0.25)
+    }
+}
+
+fn emit_frame(mut ArenaCore world, float dt, float width, float height) → void {
+    world.pulse_phase ← world.pulse_phase + dt * 4.0
+    let float orb_r ← 16.0 + world.pulse_phase.sin().abs() * 5.0
+    let list<float> cmds ← [game.CMD_CLEAR, 0.05, 0.07, 0.11, 1.0, game.CMD_STROKE_RECT, 12.0, 12.0, width - 24.0, height - 24.0, 0.20, 0.28, 0.42, 1.0, 2.0, game.CMD_FILL_CIRCLE, world.player_x, world.player_y, 22.0, 0.18, 0.82, 0.96, 1.0, game.CMD_FILL_CIRCLE, world.orb_x, world.orb_y, orb_r, 0.98, 0.72, 0.18, 1.0]
+    game.draw_commands(cmds)
+    game.draw_text("SCORE: §"(world.score), 24.0, 20.0, 20.0, "#E2E8F0")
+}
+
+@ public
+fn arena_create() → ArenaCore {
+    return ArenaCore { player_x ← 640.0, player_y ← 360.0, player_vx ← 0.0, player_vy ← 0.0, orb_x ← 320.0, orb_y ← 220.0, orb_vx ← 240.0, orb_vy ← 190.0, pulse_phase ← 0.0, score ← 0 }
+}
+
+@ public
+fn arena_tick(mut ArenaCore world, float dt) → void {
+    let list<float> vp ← game.viewport()
+    let float width ← when vp.length() ≽ 2 then vp[0] else 1280.0
+    let float height ← when vp.length() ≽ 2 then vp[1] else 720.0
+    step_player(mut world, dt, width, height)
+    step_orb(mut world, dt, width, height)
+    check_orb_capture(mut world, width, height)
+    emit_frame(mut world, dt, width, height)
+}
+
+@ public
+fn arena_score(ArenaCore world) → int {
+    return world.score
+}
+
+@ public
+fn arena_player_x(ArenaCore world) → float {
+    return world.player_x
+}
+
+@ public
+fn arena_player_y(ArenaCore world) → float {
+    return world.player_y
+}
+
+main {
+    let bool ? ← game.window_create("Faber Bouncing Arena", 1280, 720, true, "@example/bouncing-arena:tick")
+}

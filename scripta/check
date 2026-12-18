@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LIB_HOME="${LIBRARY_HOME:-$(cd "$ROOT/.." && pwd)}"
+FABER_BIN="${FABER:-faber}"
+
+echo "==> Checking @faberlang/windows formatting (--common)..."
+"$FABER_BIN" format --common --check "$ROOT/src"
+"$FABER_BIN" format --common --check --library-home "$LIB_HOME" "$ROOT/examples/bouncing-arena/src/main.fab"
+
+echo "==> Checking @faberlang/windows route contracts (src/*.fab)..."
+for f in "$ROOT"/src/*.fab; do
+    "$FABER_BIN" check --deny-warnings "$f"
+done
+
+echo "==> Checking examples/bouncing-arena..."
+"$FABER_BIN" check --library-home "$LIB_HOME" "$ROOT/examples/bouncing-arena/src/main.fab"
+
+if [ -n "${FABER_EMIT_WASM_BIN:-}" ] && [ -x "${FABER_EMIT_WASM_BIN}" ]; then
+    echo "==> Compiling examples/bouncing-arena to WebAssembly 1.0..."
+    mkdir -p "$ROOT/examples/bouncing-arena/dist"
+    WASM_OUT="$ROOT/examples/bouncing-arena/dist/app.wasm"
+    HIR_TMP="$(mktemp)"
+    trap 'rm -f "$HIR_TMP"' EXIT
+    "$FABER_BIN" emit --target hir --library-home "$LIB_HOME" "$ROOT/examples/bouncing-arena/src/main.fab" > "$HIR_TMP"
+    "$FABER_EMIT_WASM_BIN" emit "$HIR_TMP" > "$WASM_OUT"
+    echo "    emitted $WASM_OUT ($(wc -c < "$WASM_OUT" | tr -d ' ') bytes)"
+fi
+
+if command -v dotnet >/dev/null 2>&1; then
+    echo "==> Building & testing .NET solution..."
+    FABER_TEST_ARENA_WASM="$ROOT/examples/bouncing-arena/dist/app.wasm" dotnet test "$ROOT/dotnet/Faber.Windows.sln"
+else
+    echo "note: dotnet SDK not installed locally; skipping dotnet test (runs in CI on windows-latest)"
+fi
+
+echo "==> faberlang/windows checks passed."

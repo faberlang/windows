@@ -1,0 +1,19 @@
+[package]
+name = "bouncing-arena"
+version = "0.1.0"
+edition = "balbus"
+
+[locale]
+locale = "en"
+
+[paths]
+source = "src"
+entry = "main.fab"
+
+[build]
+kind = "bin"
+target = "clif"
+
+[routes]
+windows = "@faberlang/windows"
+arena = "@example/bouncing-arena"

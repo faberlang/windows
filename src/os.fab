@@ -1,0 +1,71 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Windows OS environment, monotonic clock, logging, and power state (`windows:os/*`).
+
+answer 'windows:os/home_dir' () external → string
+
+answer 'windows:os/env' (string key) external → string
+
+answer 'windows:os/now_secs' () external → int
+
+answer 'windows:os/now_ms' () external → int
+
+answer 'windows:os/monotonic_ns' () external → int
+
+answer 'windows:os/log' (string message) external → void
+
+answer 'windows:os/platform' () external → string
+
+answer 'windows:os/arch' () external → string
+
+answer 'windows:power/source' () external → string
+
+@ public
+fn home_dir() → string {
+    return call 'windows:os/home_dir' ⊥ ""
+}
+
+@ public
+fn env(string key) → string {
+    return call 'windows:os/env' (key) ⊥ ""
+}
+
+@ public
+fn now_secs() → int {
+    return call 'windows:os/now_secs' ⊥ 0
+}
+
+@ public
+fn now_ms() → int {
+    return call 'windows:os/now_ms' ⊥ 0
+}
+
+@ public
+fn monotonic_ns() → int {
+    return call 'windows:os/monotonic_ns' ⊥ 0
+}
+
+@ public
+fn log(string message) → void {
+    call 'windows:os/log' (message) ⊥ pass
+}
+
+@ public
+fn platform() → string {
+    return call 'windows:os/platform' ⊥ "windows"
+}
+
+@ public
+fn arch() → string {
+    return call 'windows:os/arch' ⊥ "x64"
+}
+
+@ public
+fn power_source() → string {
+    return call 'windows:power/source' ⊥ "unknown"
+}

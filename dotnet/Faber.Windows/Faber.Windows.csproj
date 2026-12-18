@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Faber.Windows</RootNamespace>
+    <PackageId>Faber.Windows</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Windows desktop &amp; game host implementing @faberlang/windows:* routes over Faber.WasmRuntime (Wasmtime).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Faber.WasmRuntime\Faber.WasmRuntime.csproj" />
+  </ItemGroup>
+</Project>

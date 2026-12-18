@@ -1,0 +1,85 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Windows filesystem helpers and Known Folder paths (`windows:fs/*`).
+
+answer 'windows:fs/read_text' (string path) external → string
+
+answer 'windows:fs/write_text' (list<string> args) external → bool
+
+answer 'windows:fs/exists' (string path) external → bool
+
+answer 'windows:fs/documents_dir' () external → string
+
+answer 'windows:fs/local_app_data_dir' () external → string
+
+answer 'windows:fs/roaming_app_data_dir' () external → string
+
+answer 'windows:fs/caches_dir' () external → string
+
+answer 'windows:fs/list_dir' (string path) external → string
+
+answer 'windows:fs/is_dir' (string path) external → bool
+
+answer 'windows:fs/mkdir_all' (string path) external → bool
+
+answer 'windows:fs/remove' (string path) external → bool
+
+@ public
+fn read_text(string path) → string {
+    return call 'windows:fs/read_text' (path) ⊥ ""
+}
+
+@ public
+fn write_text(string path, string content) → bool {
+    return call 'windows:fs/write_text' ([path, content]) ⊥ false
+}
+
+@ public
+fn exists(string path) → bool {
+    return call 'windows:fs/exists' (path) ⊥ false
+}
+
+@ public
+fn documents_dir() → string {
+    return call 'windows:fs/documents_dir' ⊥ ""
+}
+
+@ public
+fn local_app_data_dir() → string {
+    return call 'windows:fs/local_app_data_dir' ⊥ ""
+}
+
+@ public
+fn roaming_app_data_dir() → string {
+    return call 'windows:fs/roaming_app_data_dir' ⊥ ""
+}
+
+@ public
+fn caches_dir() → string {
+    return call 'windows:fs/caches_dir' ⊥ ""
+}
+
+@ public
+fn list_dir(string path) → string {
+    return call 'windows:fs/list_dir' (path) ⊥ ""
+}
+
+@ public
+fn is_dir(string path) → bool {
+    return call 'windows:fs/is_dir' (path) ⊥ false
+}
+
+@ public
+fn mkdir_all(string path) → bool {
+    return call 'windows:fs/mkdir_all' (path) ⊥ false
+}
+
+@ public
+fn remove(string path) → bool {
+    return call 'windows:fs/remove' (path) ⊥ false
+}

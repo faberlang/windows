@@ -1,0 +1,98 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Managed Windows child processes inside Job Objects (`windows:process/*`),
+# plus notifications, tray, WebView2 windows, and global hotkeys.
+
+answer 'windows:process/spawn' (list<string> args) external → bool
+
+answer 'windows:process/write_stdin' (list<string> args) external → bool
+
+answer 'windows:process/close_stdin' (string id) external → bool
+
+answer 'windows:process/signal' (list<string> args) external → bool
+
+answer 'windows:process/is_running' (string id) external → bool
+
+answer 'windows:process/list' () external → string
+
+answer 'windows:notify/post' (list<string> args) external → bool
+
+answer 'windows:notify/remove' (string id) external → void
+
+answer 'windows:tray/set_icon' (list<string> args) external → bool
+
+answer 'windows:tray/set_menu' (list<string> args) external → bool
+
+answer 'windows:tray/remove' () external → void
+
+answer 'windows:window/open' (list<string> args) external → bool
+
+answer 'windows:window/set_content' (list<string> args) external → bool
+
+answer 'windows:window/set_title' (list<string> args) external → bool
+
+answer 'windows:window/show' (string id) external → bool
+
+answer 'windows:window/hide' (string id) external → bool
+
+answer 'windows:window/close' (string id) external → bool
+
+answer 'windows:window/is_visible' (string id) external → bool
+
+answer 'windows:hotkey/register' (list<string> args) external → bool
+
+answer 'windows:hotkey/unregister' (string id) external → bool
+
+answer 'windows:hotkey/unregister_all' () external → void
+
+answer 'windows:hotkey/list' () external → string
+
+@ public
+fn spawn(string id, string program, string args_json, string cwd, string env_json, string event_route) → bool {
+    return call 'windows:process/spawn' ([id, program, args_json, cwd, env_json, event_route]) ⊥ false
+}
+
+@ public
+fn write_stdin(string id, string text) → bool {
+    return call 'windows:process/write_stdin' ([id, text]) ⊥ false
+}
+
+@ public
+fn close_stdin(string id) → bool {
+    return call 'windows:process/close_stdin' (id) ⊥ false
+}
+
+@ public
+fn signal(string id, string kind) → bool {
+    return call 'windows:process/signal' ([id, kind]) ⊥ false
+}
+
+@ public
+fn is_running(string id) → bool {
+    return call 'windows:process/is_running' (id) ⊥ false
+}
+
+@ public
+fn list_processes() → string {
+    return call 'windows:process/list' ⊥ "[]"
+}
+
+@ public
+fn notify(string id, string title, string body, string click_route) → bool {
+    return call 'windows:notify/post' ([id, title, body, click_route]) ⊥ false
+}
+
+@ public
+fn register_hotkey(string id, string chord, string callback_route) → bool {
+    return call 'windows:hotkey/register' ([id, chord, callback_route]) ⊥ false
+}
+
+@ public
+fn unregister_hotkey(string id) → bool {
+    return call 'windows:hotkey/unregister' (id) ⊥ false
+}

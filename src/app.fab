@@ -1,0 +1,58 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Windows application lifecycle, timers, startup registration, and UI invalidation (`windows:app/*`).
+
+answer 'windows:app/activate' () external → void
+
+answer 'windows:app/quit' () external → void
+
+answer 'windows:app/start_timer' (list<string> args) external → void
+
+answer 'windows:app/stop_timer' (string name) external → void
+
+answer 'windows:app/launch_at_login_status' () external → string
+
+answer 'windows:app/set_launch_at_login' (bool enabled) external → bool
+
+answer 'windows:app/notify_ui' (string topic) external → void
+
+@ public
+fn activate() → void {
+    call 'windows:app/activate' ⊥ pass
+}
+
+@ public
+fn quit() → void {
+    call 'windows:app/quit' ⊥ pass
+}
+
+@ public
+fn start_timer(string name, int interval_ms, bool repeats, string callback_route) → void {
+    let string rep ← when repeats then "true" else "false"
+    call 'windows:app/start_timer' ([name, "§"(interval_ms), rep, callback_route]) ⊥ pass
+}
+
+@ public
+fn stop_timer(string name) → void {
+    call 'windows:app/stop_timer' (name) ⊥ pass
+}
+
+@ public
+fn launch_at_login_status() → string {
+    return call 'windows:app/launch_at_login_status' ⊥ "unsupported"
+}
+
+@ public
+fn set_launch_at_login(bool enabled) → bool {
+    return call 'windows:app/set_launch_at_login' (enabled) ⊥ false
+}
+
+@ public
+fn notify_ui(string topic) → void {
+    call 'windows:app/notify_ui' (topic) ⊥ pass
+}

@@ -1,0 +1,37 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Windows Credential Manager / DPAPI secret storage (`windows:vault/*`),
+# equivalent to `apple:keychain/*`.
+
+answer 'windows:vault/get' (list<string> args) external → string
+
+answer 'windows:vault/set' (list<string> args) external → bool
+
+answer 'windows:vault/delete' (list<string> args) external → bool
+
+answer 'windows:vault/exists' (list<string> args) external → bool
+
+@ public
+fn get(string service, string account) → string {
+    return call 'windows:vault/get' ([service, account]) ⊥ ""
+}
+
+@ public
+fn set(string service, string account, string secret) → bool {
+    return call 'windows:vault/set' ([service, account, secret]) ⊥ false
+}
+
+@ public
+fn delete(string service, string account) → bool {
+    return call 'windows:vault/delete' ([service, account]) ⊥ false
+}
+
+@ public
+fn exists(string service, string account) → bool {
+    return call 'windows:vault/exists' ([service, account]) ⊥ false
+}
