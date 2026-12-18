@@ -168,6 +168,13 @@ public sealed class FaberWindowsHostTests
         // Headless CI runners may have no foreground window, so simply assert no exception and non-null string.
         var title = FaberWindowsDesktopNative.GetActiveWindowTitle();
         Assert.NotNull(title);
+
+        using var fgDoc = JsonDocument.Parse(FaberWindowsDesktopNative.GetForegroundWindowInfoJson());
+        Assert.True(fgDoc.RootElement.TryGetProperty("found", out _));
+
+        using var missingDoc = JsonDocument.Parse(
+            FaberWindowsDesktopNative.GetProcessWindowBoundsJson("faber_definitely_not_a_real_process_xyz"));
+        Assert.False(missingDoc.RootElement.GetProperty("found").GetBoolean());
     }
 
     [Fact]

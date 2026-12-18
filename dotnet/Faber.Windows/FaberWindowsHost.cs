@@ -308,6 +308,10 @@ public class FaberWindowsHost : IDisposable
             FaberWindowsDesktopNative.IsSystemProcessRunning(opener?.ToString() ?? ""));
         wasm.RegisterRoute("@faberlang/windows:window/active_title", _ =>
             FaberWindowsDesktopNative.GetActiveWindowTitle());
+        wasm.RegisterRoute("@faberlang/windows:window/foreground_info", _ =>
+            FaberWindowsDesktopNative.GetForegroundWindowInfoJson());
+        wasm.RegisterRoute("@faberlang/windows:window/process_bounds", opener =>
+            FaberWindowsDesktopNative.GetProcessWindowBoundsJson(opener?.ToString() ?? ""));
 
         // --- windows:notify/*, tray/*, window/*, hotkey/* (UI-shell bound) ---
         wasm.RegisterRoute("@faberlang/windows:notify/post", opener =>
