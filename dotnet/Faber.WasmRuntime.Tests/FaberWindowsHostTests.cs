@@ -257,4 +257,52 @@ public sealed class FaberWindowsHostTests
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void DiskHelpersMeasureVolumeAndTopChildren()
+    {
+        var stats = FaberWindowsDisk.GetVolumeStats();
+        Assert.True(stats.TotalBytes > 0);
+        Assert.True(stats.AvailableBytes >= 0);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"faber-disk-test-{Guid.NewGuid():N}");
+        try
+        {
+            var bigDir = Path.Combine(tempDir, "big");
+            var smallDir = Path.Combine(tempDir, "small");
+            Directory.CreateDirectory(bigDir);
+            Directory.CreateDirectory(smallDir);
+            File.WriteAllBytes(Path.Combine(bigDir, "a.bin"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(smallDir, "b.bin"), new byte[256]);
+
+            var (totalBytes, fileCount) = FaberWindowsDisk.MeasureDirectory(tempDir);
+            Assert.Equal(4096 + 256, totalBytes);
+            Assert.Equal(2, fileCount);
+
+            var top = FaberWindowsDisk.ScanTopChildren(tempDir, 5);
+            Assert.Equal(2, top.Count);
+            Assert.Equal("big", top[0].Name);
+            Assert.Equal(4096, top[0].Bytes);
+            Assert.Equal("small", top[1].Name);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HotkeyChordParserHandlesModifiersAndFunctionKeys()
+    {
+        Assert.True(FaberWindowsInput.TryParseChord("Ctrl+Shift+Space", out var mods, out var vk));
+        Assert.Equal(FaberWindowsInput.ModNoRepeat | FaberWindowsInput.ModControl | FaberWindowsInput.ModShift, mods);
+        Assert.Equal(0x20u, vk);
+
+        Assert.True(FaberWindowsInput.TryParseChord("Alt+F9", out var mods2, out var vk2));
+        Assert.Equal(FaberWindowsInput.ModNoRepeat | FaberWindowsInput.ModAlt, mods2);
+        Assert.Equal(0x78u, vk2);
+
+        Assert.False(FaberWindowsInput.TryParseChord("Ctrl+Shift", out _, out _));
+        Assert.False(FaberWindowsInput.TryParseChord("", out _, out _));
+    }
 }

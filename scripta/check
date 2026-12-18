@@ -8,14 +8,18 @@ FABER_BIN="${FABER:-faber}"
 echo "==> Checking @faberlang/windows formatting (--common)..."
 "$FABER_BIN" format --common --check "$ROOT/src"
 "$FABER_BIN" format --common --check --library-home "$LIB_HOME" "$ROOT/examples/bouncing-arena/src/main.fab"
+"$FABER_BIN" format --common --check --library-home "$LIB_HOME" "$ROOT/examples/diskwatch/src/main.fab"
+"$FABER_BIN" format --common --check --library-home "$LIB_HOME" "$ROOT/examples/dictate/src/main.fab"
 
 echo "==> Checking @faberlang/windows route contracts (src/*.fab)..."
 for f in "$ROOT"/src/*.fab; do
     "$FABER_BIN" check --deny-warnings "$f"
 done
 
-echo "==> Checking examples/bouncing-arena..."
-"$FABER_BIN" check --library-home "$LIB_HOME" "$ROOT/examples/bouncing-arena/src/main.fab"
+echo "==> Checking examples..."
+"$FABER_BIN" check --deny-warnings --library-home "$LIB_HOME" "$ROOT/examples/bouncing-arena/src/main.fab"
+"$FABER_BIN" check --deny-warnings --library-home "$LIB_HOME" "$ROOT/examples/diskwatch/src/main.fab"
+"$FABER_BIN" check --deny-warnings --library-home "$LIB_HOME" "$ROOT/examples/dictate/src/main.fab"
 
 if [ -n "${FABER_EMIT_WASM_BIN:-}" ] && [ -x "${FABER_EMIT_WASM_BIN}" ]; then
     echo "==> Compiling examples/bouncing-arena to WebAssembly 1.0..."

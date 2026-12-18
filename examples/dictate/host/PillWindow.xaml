@@ -1,0 +1,26 @@
+<Window x:Class="DictateWindows.PillWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dictate Pill"
+        Width="220"
+        Height="48"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize">
+    <Border CornerRadius="24" Background="#EE0F172A" BorderBrush="#38BDF8" BorderThickness="1.5" Padding="14,6">
+        <DockPanel VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                <Border x:Name="Bar0" Width="4" Height="8" CornerRadius="2" Background="#38BDF8" Margin="2,0" />
+                <Border x:Name="Bar1" Width="4" Height="14" CornerRadius="2" Background="#38BDF8" Margin="2,0" />
+                <Border x:Name="Bar2" Width="4" Height="20" CornerRadius="2" Background="#38BDF8" Margin="2,0" />
+                <Border x:Name="Bar3" Width="4" Height="14" CornerRadius="2" Background="#38BDF8" Margin="2,0" />
+                <Border x:Name="Bar4" Width="4" Height="8" CornerRadius="2" Background="#38BDF8" Margin="2,0" />
+            </StackPanel>
+            <TextBlock x:Name="StatusLabel" Text="Listening..." Foreground="#F8FAFC" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+    </Border>
+</Window>

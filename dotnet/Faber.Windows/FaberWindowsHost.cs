@@ -25,15 +25,27 @@ public class FaberWindowsHost : IDisposable
     private readonly ConcurrentDictionary<string, Timer> _timers = new();
     private readonly ConcurrentDictionary<string, ManagedProcess> _processes = new();
     private readonly ConcurrentDictionary<string, FileSystemWatcher> _watchers = new();
+    private readonly ConcurrentDictionary<string, (string Chord, string CallbackRoute)> _hotkeys = new();
+    private readonly ConcurrentDictionary<string, bool> _windowVisibility = new();
     private readonly FaberWindowsJobObject _jobObject = new();
     private readonly Dictionary<string, string> _settings;
     private readonly string _settingsPath;
 
     public FaberWindowsVault Vault { get; }
+    public FaberWindowsAudioIn AudioIn { get; } = new();
     public FaberGameSurface Game { get; } = new();
 
     public event Action<string>? UiInvalidated;
+    public event Action? ActivateRequested;
     public event Action? QuitRequested;
+    public event Action<string, string, string, string>? NotificationPosted;
+    public event Action<string>? NotificationRemoved;
+    public event Action<string, string>? TrayIconChanged;
+    public event Action<string>? TrayMenuChanged;
+    public event Action? TrayRemoved;
+    public event Action<string, string, string>? WindowCommandRequested;
+    public event Action<string, string, string>? HotkeyRegistered;
+    public event Action<string>? HotkeyUnregistered;
 
     public FaberWindowsHost(
         string appName = "FaberApp",
@@ -236,6 +248,7 @@ public class FaberWindowsHost : IDisposable
             _websockets.TryGetValue(opener?.ToString() ?? "", out var ws) ? ws.State : "closed");
 
         // --- windows:app/* ---
+        wasm.RegisterRoute("@faberlang/windows:app/activate", _ => { ActivateRequested?.Invoke(); return null; });
         wasm.RegisterRoute("@faberlang/windows:app/notify_ui", opener =>
         {
             var topic = opener?.ToString() ?? "";
@@ -243,6 +256,12 @@ public class FaberWindowsHost : IDisposable
             return null;
         });
         wasm.RegisterRoute("@faberlang/windows:app/quit", _ => { QuitRequested?.Invoke(); return null; });
+        wasm.RegisterRoute("@faberlang/windows:app/launch_at_login_status", _ =>
+            OperatingSystem.IsWindows()
+                ? (FaberWindowsLaunchAtLogin.IsEnabled(_appName) ? "enabled" : "disabled")
+                : "unsupported");
+        wasm.RegisterRoute("@faberlang/windows:app/set_launch_at_login", opener =>
+            opener is bool enabled && FaberWindowsLaunchAtLogin.SetEnabled(_appName, enabled));
         wasm.RegisterRoute("@faberlang/windows:app/start_timer", (opener, answer) =>
         {
             var args = UnpackStrings(opener);
@@ -289,6 +308,138 @@ public class FaberWindowsHost : IDisposable
             FaberWindowsDesktopNative.IsSystemProcessRunning(opener?.ToString() ?? ""));
         wasm.RegisterRoute("@faberlang/windows:window/active_title", _ =>
             FaberWindowsDesktopNative.GetActiveWindowTitle());
+
+        // --- windows:notify/*, tray/*, window/*, hotkey/* (UI-shell bound) ---
+        wasm.RegisterRoute("@faberlang/windows:notify/post", opener =>
+        {
+            var args = UnpackStrings(opener);
+            if (args.Length < 3) return false;
+            var clickRoute = args.Length >= 4 ? args[3] : "";
+            NotificationPosted?.Invoke(args[0], args[1], args[2], clickRoute);
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:notify/remove", opener =>
+        {
+            NotificationRemoved?.Invoke(opener?.ToString() ?? "");
+            return null;
+        });
+        wasm.RegisterRoute("@faberlang/windows:tray/set_icon", opener =>
+        {
+            var args = UnpackStrings(opener);
+            var title = args.Length >= 1 ? args[0] : "";
+            var tooltip = args.Length >= 2 ? args[1] : "";
+            TrayIconChanged?.Invoke(title, tooltip);
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:tray/set_menu", opener =>
+        {
+            var args = UnpackStrings(opener);
+            var menuJson = args.Length >= 1 ? args[0] : "[]";
+            TrayMenuChanged?.Invoke(menuJson);
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:tray/remove", _ =>
+        {
+            TrayRemoved?.Invoke();
+            return null;
+        });
+        wasm.RegisterRoute("@faberlang/windows:window/open", opener =>
+        {
+            var args = UnpackStrings(opener);
+            if (args.Length < 1) return false;
+            _windowVisibility[args[0]] = true;
+            WindowCommandRequested?.Invoke("open", args[0], JsonSerializer.Serialize(args));
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:window/set_content", opener =>
+        {
+            var args = UnpackStrings(opener);
+            if (args.Length < 2) return false;
+            WindowCommandRequested?.Invoke("set_content", args[0], args[1]);
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:window/set_title", opener =>
+        {
+            var args = UnpackStrings(opener);
+            if (args.Length < 2) return false;
+            WindowCommandRequested?.Invoke("set_title", args[0], args[1]);
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:window/show", opener =>
+        {
+            var id = opener?.ToString() ?? "";
+            _windowVisibility[id] = true;
+            WindowCommandRequested?.Invoke("show", id, "");
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:window/hide", opener =>
+        {
+            var id = opener?.ToString() ?? "";
+            _windowVisibility[id] = false;
+            WindowCommandRequested?.Invoke("hide", id, "");
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:window/close", opener =>
+        {
+            var id = opener?.ToString() ?? "";
+            _windowVisibility[id] = false;
+            WindowCommandRequested?.Invoke("close", id, "");
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:window/is_visible", opener =>
+            _windowVisibility.TryGetValue(opener?.ToString() ?? "", out var vis) && vis);
+        wasm.RegisterRoute("@faberlang/windows:hotkey/register", opener =>
+        {
+            var args = UnpackStrings(opener);
+            if (args.Length < 3) return false;
+            if (!FaberWindowsInput.TryParseChord(args[1], out _, out _)) return false;
+            _hotkeys[args[0]] = (args[1], args[2]);
+            HotkeyRegistered?.Invoke(args[0], args[1], args[2]);
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:hotkey/unregister", opener =>
+        {
+            var id = opener?.ToString() ?? "";
+            if (!_hotkeys.TryRemove(id, out _)) return false;
+            HotkeyUnregistered?.Invoke(id);
+            return true;
+        });
+        wasm.RegisterRoute("@faberlang/windows:hotkey/unregister_all", _ =>
+        {
+            foreach (var id in _hotkeys.Keys.ToArray())
+            {
+                if (_hotkeys.TryRemove(id, out _)) HotkeyUnregistered?.Invoke(id);
+            }
+            return null;
+        });
+        wasm.RegisterRoute("@faberlang/windows:hotkey/list", _ =>
+            JsonSerializer.Serialize(_hotkeys.Select(kv => new { id = kv.Key, chord = kv.Value.Chord, route = kv.Value.CallbackRoute })));
+
+        // --- windows:disk/* ---
+        wasm.RegisterRoute("@faberlang/windows:disk/volume_stats", opener =>
+            FaberWindowsDisk.GetVolumeStatsJson(opener?.ToString()));
+        wasm.RegisterRoute("@faberlang/windows:disk/measure_dir", opener =>
+        {
+            var (bytes, files) = FaberWindowsDisk.MeasureDirectory(opener?.ToString() ?? "");
+            return JsonSerializer.Serialize(new { bytes, files });
+        });
+        wasm.RegisterRoute("@faberlang/windows:disk/scan_top_children", opener =>
+        {
+            var args = UnpackStrings(opener);
+            if (args.Length < 1) return "[]";
+            var max = args.Length >= 2 && int.TryParse(args[1], CultureInfo.InvariantCulture, out var m) ? m : 20;
+            return FaberWindowsDisk.ScanTopChildrenJson(args[0], max);
+        });
+
+        // --- windows:audio/* & windows:input/* ---
+        wasm.RegisterRoute("@faberlang/windows:audio/record_start", _ => AudioIn.Start() ?? "");
+        wasm.RegisterRoute("@faberlang/windows:audio/record_stop", _ => AudioIn.Stop().Select(static s => (long)s));
+        wasm.RegisterRoute("@faberlang/windows:audio/record_cancel", _ => { AudioIn.Cancel(); return null; });
+        wasm.RegisterRoute("@faberlang/windows:audio/level_rms", _ => AudioIn.LatestRms);
+        wasm.RegisterRoute("@faberlang/windows:input/modifier_flags", _ => FaberWindowsInput.ModifierBitmask());
+        wasm.RegisterRoute("@faberlang/windows:input/is_key_down", opener =>
+            opener is long vk && FaberWindowsInput.IsVirtualKeyDown((int)vk));
+        wasm.RegisterRoute("@faberlang/windows:input/send_ctrl_v", _ => FaberWindowsInput.SendCtrlV());
 
         // --- windows:game/* ---
         wasm.RegisterRoute("@faberlang/windows:game/window_create", opener =>
@@ -707,6 +858,7 @@ public class FaberWindowsHost : IDisposable
             mp.Process.Dispose();
         }
         _processes.Clear();
+        AudioIn.Dispose();
         _jobObject.Dispose();
         _http.Dispose();
         GC.SuppressFinalize(this);

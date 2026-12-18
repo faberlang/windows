@@ -1,0 +1,29 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Windows drive capacity queries and fast directory size scanning (`windows:disk/*`).
+
+answer 'windows:disk/volume_stats' (string path) external → string
+
+answer 'windows:disk/measure_dir' (string path) external → string
+
+answer 'windows:disk/scan_top_children' (list<string> args) external → string
+
+@ public
+fn volume_stats(string path) → string {
+    return call 'windows:disk/volume_stats' (path) ⊥ "{}"
+}
+
+@ public
+fn measure_dir(string path) → string {
+    return call 'windows:disk/measure_dir' (path) ⊥ "{}"
+}
+
+@ public
+fn scan_top_children(string root_dir, int max_results) → string {
+    return call 'windows:disk/scan_top_children' ([root_dir, "§"(max_results)]) ⊥ "[]"
+}

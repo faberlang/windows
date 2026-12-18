@@ -22,19 +22,24 @@ Faber.Windows Host (`FaberWindowsHost` — Win32 Job Objects, HttpClient, WS, JS
 
 - **`src/*.fab` (`@faberlang/windows` route contracts):**
   - `windows:os` — `home_dir`, `env`, `now_secs`, `now_ms`, `monotonic_ns`, `log`, `platform`, `arch`, `power_source`
-  - `windows:fs` — `read_text`, `write_text`, `exists`, `documents_dir`, `local_app_data_dir`, `roaming_app_data_dir`, `caches_dir`, `list_dir`, `is_dir`, `mkdir_all`, `remove`
+  - `windows:fs` — `read_text`, `write_text`, `exists`, `documents_dir`, `local_app_data_dir`, `roaming_app_data_dir`, `caches_dir`, `list_dir`, `is_dir`, `mkdir_all`, `remove`, `read_tail`, `watch_start`, `watch_stop`
+  - `windows:disk` — `volume_stats` (`DriveInfo`), `measure_dir`, `scan_top_children` (fast `FileSystemEnumerable` directory scan)
   - `windows:settings` — per-user settings (`get_string`, `set_string`, `get_bool`, `set_bool`, `get_int`, `set_int`, `remove`)
-  - `windows:vault` — secret storage (`get`, `set`, `delete`, `exists`)
-  - `windows:clipboard` — clipboard text & system `open_url`
+  - `windows:vault` — per-user Windows DPAPI encrypted secret storage (`get`, `set`, `delete`, `exists`)
+  - `windows:clipboard` — Win32 Unicode `CF_UNICODETEXT` clipboard & system `open_url`
   - `windows:json` — LRU-cached `System.Text.Json` dot-path inspection (`has`, `get`, `len`, `raw`, `quote`)
   - `windows:net` — async `HttpClient` (`request`, `cancel`) and `ClientWebSocket` (`ws_connect`, `ws_send`, `ws_ping`, `ws_close`, `ws_state`)
-  - `windows:app` — app lifecycle, named timers, Launch at Login, and `notify_ui` UI invalidation
-  - `windows:desktop` — Win32 **Job Object** managed child processes (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), Toast notifications, system tray, WebView2 windows, and global hotkeys
-  - `windows:game` — 60/120Hz frame clock, keyboard/mouse/XInput gamepad polling, packed `list<float>` draw command buffers (`CMD_CLEAR`, `CMD_FILL_RECT`, `CMD_FILL_CIRCLE`, `CMD_STROKE_LINE`, `CMD_DRAW_SPRITE`, `CMD_STROKE_RECT`), HUD text, and tone/PCM audio hooks
+  - `windows:app` — app lifecycle, named timers, Launch at Login (`HKCU\...\Run`), and `notify_ui` UI invalidation
+  - `windows:desktop` — Win32 **Job Object** managed child processes (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), OS process & foreground-window queries, Toast notifications, system tray, windows, and global hotkeys (`RegisterHotKey`)
+  - `windows:audio` — Win32 `winmm.dll` 16 kHz mono PCM16 microphone capture with live RMS metering (`windows:audio/*`) plus Win32 modifier polling & `SendInput` `Ctrl+V` paste (`windows:input/*`)
+  - `windows:game` — 60/120Hz frame clock, keyboard/mouse/gamepad polling, packed `list<float>` draw command buffers, HUD text, and tone/PCM audio hooks
 - **`dotnet/Faber.WasmRuntime/`**: Cross-platform `.NET 8` Wasmtime runtime implementing 100% of `faber_rt_v1` + `faber_aggregate` + host transcendental math + `list<float>` routes.
-- **`dotnet/Faber.Windows/`**: `FaberWindowsHost`, `FaberWindowsJobObject`, `FaberWindowsJsonCache`, `FaberGameSurface`, and `FaberObservableStore`.
+- **`dotnet/Faber.Windows/`**: `FaberWindowsHost`, `FaberWindowsVault` (DPAPI), `FaberWindowsClipboard`, `FaberWindowsDisk`, `FaberWindowsAudioIn`, `FaberWindowsInput`, `FaberWindowsLaunchAtLogin`, `FaberWindowsJobObject`, `FaberWindowsJsonCache`, `FaberWasmHotReloader`, `FaberObservableStore`, and `FaberGameSurface`.
 - **`bin/faber-windows` & `bin/faber-windows.ps1`**: Sub-second `.fab → dist/app.wasm` build and live `--watch` tool.
-- **`examples/bouncing-arena/`**: Pure-Faber 60fps 2D arena physics game (`src/main.fab`) + C# Wasmtime host (`host/Program.cs`).
+- **Examples:**
+  - `examples/diskwatch/` — System-tray disk-usage & fill-rate monitor (pure-Faber trend/hysteresis core + WPF `.NET 8` tray icon, notifications & floating HUD).
+  - `examples/dictate/` — Push-to-talk voice dictation tray app (pure-Faber 30 ms VAD & cleanup core + WPF `.NET 8` global `Ctrl+Shift+Space` hotkey, `waveIn*` mic capture, floating non-activating 5-bar level pill & `Ctrl+V` paste).
+  - `examples/bouncing-arena/` — Pure-Faber 60/120Hz 2D arena core (`src/main.fab`) + C# Wasmtime host.
 
 ## Quick Start
 

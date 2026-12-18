@@ -1,0 +1,136 @@
++++ toml
+locale = "en"
+
++++ faber
+# Diskwatch for Windows — Pure-Faber disk usage, fill-rate trend, hysteresis alert,
+# and directory growth core targeting WebAssembly 1.0 + Faber.Windows (WPF system tray & HUD).
+
+import from "windows:disk"
+import from "windows:json"
+import from "windows:os"
+import from "windows:desktop"
+import from "windows:app"
+
+@ public
+class DiskwatchCore {
+    let string target_path
+    let float warn_free_gb
+    let float clear_free_gb
+    mut list<float> sample_secs
+    mut list<float> sample_free_gb
+    mut float last_total_gb
+    mut float last_free_gb
+    mut float last_used_pct
+    mut float slope_gb_per_hr
+    mut bool alert_active
+    mut string last_summary
+    mut string top_dirs_json
+}
+
+fn bytes_to_gb(float bytes) → float {
+    return bytes / 1073741824.0
+}
+
+fn format_gb(float gb) → string {
+    let int tenths ← ⌊gb * 10.0⌉
+    let int whole ← tenths / 10
+    let int frac ← tenths - whole * 10
+    let int abs_frac ← when frac ≺ 0 then -frac else frac
+    return "§.§ GB"(whole, abs_frac)
+}
+
+fn compute_slope_gb_per_hr(list<float> xs, list<float> ys) → float {
+    let int n ← xs.length()
+    if n ≺ 2 then return 0.0
+    let float nf ↤ n
+    mut float sum_x ← 0.0
+    mut float sum_y ← 0.0
+    mut float sum_xy ← 0.0
+    mut float sum_xx ← 0.0
+    let float x0 ← xs[0]
+    for range 0 ‥ n let i {
+        let float dx ← (xs[i] - x0) / 3600.0
+        let float y ← ys[i]
+        sum_x ← sum_x + dx
+        sum_y ← sum_y + y
+        sum_xy ← sum_xy + dx * y
+        sum_xx ← sum_xx + dx * dx
+    }
+    let float denom ← nf * sum_xx - sum_x * sum_x
+    if denom.abs() ≺ 0.000001 then return 0.0
+    return (nf * sum_xy - sum_x * sum_y) / denom
+}
+
+@ public
+fn diskwatch_create(string target_path, float warn_free_gb, float clear_free_gb) → DiskwatchCore {
+    return DiskwatchCore { target_path ← target_path, warn_free_gb ← warn_free_gb, clear_free_gb ← clear_free_gb, sample_secs ← [], sample_free_gb ← [], last_total_gb ← 0.0, last_free_gb ← 0.0, last_used_pct ← 0.0, slope_gb_per_hr ← 0.0, alert_active ← false, last_summary ← "Initializing...", top_dirs_json ← "[]" }
+}
+
+@ public
+fn diskwatch_sample(mut DiskwatchCore core) → string {
+    let string stats_json ← disk.volume_stats(core.target_path)
+    let string total_s ← json.get(stats_json, "total_bytes")
+    let string avail_s ← json.get(stats_json, "available_bytes")
+    let float total_b ↤ total_s ⊥ 0.0
+    let float avail_b ↤ avail_s ⊥ 0.0
+    let float total_gb ← bytes_to_gb(total_b)
+    let float free_gb ← bytes_to_gb(avail_b)
+    let float used_pct ← when total_gb ≻ 0.0 then (total_gb - free_gb) / total_gb * 100.0 else 0.0
+
+    core.last_total_gb ← total_gb
+    core.last_free_gb ← free_gb
+    core.last_used_pct ← used_pct
+
+    let float now_s ↤ os.now_secs()
+    core.sample_secs.append(now_s)
+    core.sample_free_gb.append(free_gb)
+    core.slope_gb_per_hr ← compute_slope_gb_per_hr(core.sample_secs, core.sample_free_gb)
+
+    # Hysteresis latch: trigger below warn_free_gb, clear above clear_free_gb.
+    if ¬ core.alert_active and free_gb ≺ core.warn_free_gb and total_gb ≻ 0.0 {
+        core.alert_active ← true
+        let bool ? ← desktop.notify("diskwatch-low", "Low Disk Space", "Only § free on §"(format_gb(free_gb), core.target_path), "@example/diskwatch:open_hud")
+    }
+    elif core.alert_active and free_gb ≽ core.clear_free_gb {
+        core.alert_active ← false
+    }
+
+    let int pct_i ← ⌊used_pct⌉
+    let string summary ← "§ free (§% used)"(format_gb(free_gb), pct_i)
+    core.last_summary ← summary
+    app.notify_ui("diskwatch.updated")
+    return summary
+}
+
+@ public
+fn diskwatch_scan_home(mut DiskwatchCore core) → string {
+    let string home ← os.home_dir()
+    let string top ← disk.scan_top_children(home, 8)
+    core.top_dirs_json ← top
+    app.notify_ui("diskwatch.dirs")
+    return top
+}
+
+@ public
+fn diskwatch_summary(DiskwatchCore core) → string {
+    return core.last_summary
+}
+
+@ public
+fn diskwatch_used_pct(DiskwatchCore core) → float {
+    return core.last_used_pct
+}
+
+@ public
+fn diskwatch_free_gb(DiskwatchCore core) → float {
+    return core.last_free_gb
+}
+
+@ public
+fn diskwatch_alert_active(DiskwatchCore core) → bool {
+    return core.alert_active
+}
+
+main {
+    os.log("Diskwatch pure-Faber core initialized.")
+}

@@ -1,0 +1,57 @@
++++ toml
+locale = "en"
+
+[routes]
+windows = "@faberlang/windows"
+
++++ faber
+# Windows microphone capture (`windows:audio/*`) and global keyboard/paste input (`windows:input/*`).
+
+answer 'windows:audio/record_start' () external → string
+
+answer 'windows:audio/record_stop' () external → list<int>
+
+answer 'windows:audio/record_cancel' () external → void
+
+answer 'windows:audio/level_rms' () external → float
+
+answer 'windows:input/modifier_flags' () external → int
+
+answer 'windows:input/is_key_down' (int vk) external → bool
+
+answer 'windows:input/send_ctrl_v' () external → bool
+
+@ public
+fn record_start() → string {
+    return call 'windows:audio/record_start' ⊥ "unavailable"
+}
+
+@ public
+fn record_stop() → list<int> {
+    return call 'windows:audio/record_stop' ⊥ []
+}
+
+@ public
+fn record_cancel() → void {
+    call 'windows:audio/record_cancel' ⊥ pass
+}
+
+@ public
+fn level_rms() → float {
+    return call 'windows:audio/level_rms' ⊥ 0.0
+}
+
+@ public
+fn modifier_flags() → int {
+    return call 'windows:input/modifier_flags' ⊥ 0
+}
+
+@ public
+fn is_key_down(int vk) → bool {
+    return call 'windows:input/is_key_down' (vk) ⊥ false
+}
+
+@ public
+fn send_ctrl_v() → bool {
+    return call 'windows:input/send_ctrl_v' ⊥ false
+}

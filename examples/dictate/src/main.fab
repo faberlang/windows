@@ -1,0 +1,135 @@
++++ toml
+locale = "en"
+
++++ faber
+# Dictate for Windows — Pure-Faber voice dictation core (30ms -50 dBFS speech VAD,
+# text cleanup / filler stripping, clipboard + Ctrl+V paste state machine, and
+# recent transcript history) targeting WebAssembly 1.0 + Faber.Windows (WPF tray + pill + Win32 waveIn).
+
+import from "windows:audio"
+import from "windows:clipboard"
+import from "windows:settings"
+import from "windows:os"
+import from "windows:app"
+
+@ public
+class DictateCore {
+    mut bool recording
+    mut string status_text
+    mut string last_transcript
+    mut list<string> recent
+    mut float last_rms
+    mut int session_count
+}
+
+fn trim_spaces(string text) → string {
+    return text.trim()
+}
+
+fn strip_filler_prefix(string text) → string {
+    let string trimmed ← trim_spaces(text)
+    if trimmed.starts_with("Um, ") then return trim_spaces(trimmed.slice(4, trimmed.length()) ⊥ trimmed)
+    if trimmed.starts_with("Uh, ") then return trim_spaces(trimmed.slice(4, trimmed.length()) ⊥ trimmed)
+    if trimmed.starts_with("um ") then return trim_spaces(trimmed.slice(3, trimmed.length()) ⊥ trimmed)
+    if trimmed.starts_with("uh ") then return trim_spaces(trimmed.slice(3, trimmed.length()) ⊥ trimmed)
+    return trimmed
+}
+
+@ public
+fn dictate_has_speech(list<int> samples) → bool {
+    # 30ms frames at 16 kHz = 480 samples; require >= 150ms (5 frames) above -50 dBFS (~104 PCM16 RMS).
+    let int frame_len ← 480
+    let int frame_count ← samples.length() / frame_len
+    mut int voiced_frames ← 0
+    for range 0 ‥ frame_count let f {
+        let int pos ← f * frame_len
+        mut float sum_sq ← 0.0
+        for range pos ‥ pos + frame_len let i {
+            let float s ↤ samples[i]
+            sum_sq ← sum_sq + s * s
+        }
+        let float rms ← √ (sum_sq / (frame_len ↦ float))
+        if rms ≽ 104.0 then voiced_frames ↑
+    }
+    return voiced_frames ≽ 5
+}
+
+@ public
+fn dictate_cleanup_text(string raw) → string {
+    mut string cur ← strip_filler_prefix(raw)
+    cur ← strip_filler_prefix(cur)
+    return cur
+}
+
+@ public
+fn dictate_create() → DictateCore {
+    return DictateCore { recording ← false, status_text ← "Ready (Ctrl+Shift+Space)", last_transcript ← "", recent ← [], last_rms ← 0.0, session_count ← 0 }
+}
+
+@ public
+fn dictate_toggle(mut DictateCore core) → string {
+    if ¬ core.recording {
+        let string err ← audio.record_start()
+        if err.length() ≻ 0 {
+            core.status_text ← "Mic error: §"(err)
+            app.notify_ui("dictate.status")
+            return core.status_text
+        }
+        core.recording ← true
+        core.session_count ↑
+        core.status_text ← "Listening..."
+        app.notify_ui("dictate.recording")
+        return core.status_text
+    }
+
+    core.recording ← false
+    let list<int> samples ← audio.record_stop()
+    if ¬ dictate_has_speech(samples) {
+        core.status_text ← "No speech detected"
+        app.notify_ui("dictate.idle")
+        return core.status_text
+    }
+
+    core.status_text ← "Captured § samples"(samples.length())
+    app.notify_ui("dictate.captured")
+    return core.status_text
+}
+
+@ public
+fn dictate_deliver_transcript(mut DictateCore core, string raw_text) → string {
+    let string cleaned ← dictate_cleanup_text(raw_text)
+    if cleaned.length() ≡ 0 {
+        core.status_text ← "Empty transcript"
+        app.notify_ui("dictate.idle")
+        return ""
+    }
+    clipboard.set_text(cleaned)
+    let bool ? ← audio.send_ctrl_v()
+    core.last_transcript ← cleaned
+    core.recent.append(cleaned)
+    core.status_text ← "Pasted: §"(cleaned)
+    settings.set_string("last_transcript", cleaned)
+    app.notify_ui("dictate.pasted")
+    return cleaned
+}
+
+@ public
+fn dictate_poll_level(mut DictateCore core) → float {
+    let float rms ← audio.level_rms()
+    core.last_rms ← rms
+    return rms
+}
+
+@ public
+fn dictate_is_recording(DictateCore core) → bool {
+    return core.recording
+}
+
+@ public
+fn dictate_status(DictateCore core) → string {
+    return core.status_text
+}
+
+main {
+    os.log("Dictate pure-Faber core initialized.")
+}

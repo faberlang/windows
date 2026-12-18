@@ -24,3 +24,7 @@ jobs:
         run: dotnet test dotnet/Faber.Windows.sln --configuration Release --no-build --verbosity normal
       - name: Build bouncing-arena host
         run: dotnet build examples/bouncing-arena/host/BouncingArena.csproj --configuration Release
+      - name: Build Diskwatch WPF host
+        run: dotnet build examples/diskwatch/host/DiskwatchWindows.csproj --configuration Release
+      - name: Build Dictate WPF host
+        run: dotnet build examples/dictate/host/DictateWindows.csproj --configuration Release

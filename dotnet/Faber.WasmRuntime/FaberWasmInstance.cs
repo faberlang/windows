@@ -126,6 +126,30 @@ public sealed class FaberWasmInstance : IDisposable
         return fn();
     }
 
+    /// <summary>Call an exported <c>(string, float, float) -&gt; Handle</c> constructor (e.g. <c>diskwatch_create</c>).</summary>
+    public int CallHandleCreate(string exportName, string textArg, double a, double b)
+    {
+        var fn = _instance.GetFunction<int, double, double, int>(exportName)
+            ?? throw new MissingMethodException($"Wasm module does not export (text, f64, f64) -> i32 function '{exportName}'.");
+        return fn(Texts.Intern(textArg), a, b);
+    }
+
+    /// <summary>Call an exported <c>(Handle) -&gt; string</c> getter or command.</summary>
+    public string CallHandleText(string exportName, int handle)
+    {
+        var fn = _instance.GetFunction<int, int>(exportName)
+            ?? throw new MissingMethodException($"Wasm module does not export (i32) -> text function '{exportName}'.");
+        return Texts.Read(fn(handle));
+    }
+
+    /// <summary>Call an exported <c>(Handle) -&gt; bool</c> getter.</summary>
+    public bool CallHandleBool(string exportName, int handle)
+    {
+        var fn = _instance.GetFunction<int, int>(exportName)
+            ?? throw new MissingMethodException($"Wasm module does not export (i32) -> bool function '{exportName}'.");
+        return fn(handle) != 0;
+    }
+
     /// <summary>Call an exported <c>(float) -&gt; void</c> function (ideal for 60/120Hz game ticks).</summary>
     public void CallTick(string exportName, double dt)
     {
