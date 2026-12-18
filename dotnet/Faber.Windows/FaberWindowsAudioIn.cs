@@ -9,8 +9,8 @@ namespace Faber.Windows;
 public sealed class FaberWindowsAudioIn : IDisposable
 {
     private const int SampleRate = 16_000;
-    private const short Channels = 1;
-    private const short BitsPerSample = 16;
+    private const ushort Channels = 1;
+    private const ushort BitsPerSample = 16;
     private const int BufferCount = 4;
     private const int BufferMillis = 50; // 800 samples = 1600 bytes per chunk
     private const int BufferBytes = (SampleRate * Channels * (BitsPerSample / 8) * BufferMillis) / 1000;

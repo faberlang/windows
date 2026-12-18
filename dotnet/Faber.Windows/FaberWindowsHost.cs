@@ -404,7 +404,7 @@ public class FaberWindowsHost : IDisposable
             HotkeyUnregistered?.Invoke(id);
             return true;
         });
-        wasm.RegisterRoute("@faberlang/windows:hotkey/unregister_all", _ =>
+        wasm.RegisterRoute("@faberlang/windows:hotkey/unregister_all", _opener =>
         {
             foreach (var id in _hotkeys.Keys.ToArray())
             {
