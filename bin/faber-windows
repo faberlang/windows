@@ -30,7 +30,8 @@ if [ "$CMD" = "check" ]; then
     exec "$FABER_BIN" check --library-home "$LIBRARY_HOME" "$ENTRY"
 elif [ "$CMD" = "build" ]; then
     mkdir -p "$OUT"
-    "$FABER_BIN" emit -t wasm --library-home "$LIBRARY_HOME" -o "$OUT/app.wasm" "$ENTRY"
+    "$FABER_BIN" emit -t wasm --library-home "$LIBRARY_HOME" -o "$OUT/.app.wasm.tmp" "$ENTRY"
+    mv -f "$OUT/.app.wasm.tmp" "$OUT/app.wasm"
     SIZE=$(wc -c < "$OUT/app.wasm" | tr -d ' ')
     echo "faber-windows: built $OUT/app.wasm (${SIZE} bytes)"
 else

@@ -20,11 +20,14 @@ $ErrorActionPreference = "Stop"
 function Invoke-FaberBuild {
     New-Item -ItemType Directory -Path $Out -Force | Out-Null
     $wasmOut = Join-Path $Out "app.wasm"
+    $wasmTmp = Join-Path $Out ".app.wasm.tmp"
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    & $Faber emit -t wasm --library-home $LibraryHome -o $wasmOut $Entry
+    & $Faber emit -t wasm --library-home $LibraryHome -o $wasmTmp $Entry
     if ($LASTEXITCODE -ne 0) {
+        if (Test-Path $wasmTmp) { Remove-Item -Force $wasmTmp }
         throw "faber emit -t wasm failed with exit code $LASTEXITCODE"
     }
+    Move-Item -Force $wasmTmp $wasmOut
     $sw.Stop()
     $size = (Get-Item $wasmOut).Length
     Write-Host "faber-windows: built $wasmOut ($size bytes) in $($sw.ElapsedMilliseconds) ms"
@@ -45,8 +48,9 @@ switch ($Command) {
         $watcher = New-Object System.IO.FileSystemWatcher $srcDir, "*.fab"
         $watcher.IncludeSubdirectories = $true
         $watcher.EnableRaisingEvents = $true
+        $changeTypes = [System.IO.WatcherChangeTypes]::Changed -bor [System.IO.WatcherChangeTypes]::Created -bor [System.IO.WatcherChangeTypes]::Renamed
         while ($true) {
-            $change = $watcher.WaitForChanged([System.IO.WatcherChangeTypes]::Changed -bor [System.IO.WatcherChangeTypes]::Created, 1000)
+            $change = $watcher.WaitForChanged($changeTypes, 1000)
             if (-not $change.TimedOut) {
                 try { Invoke-FaberBuild } catch { Write-Warning $_.Exception.Message }
             }
