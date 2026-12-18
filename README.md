@@ -36,7 +36,8 @@ Faber.Windows Host (`FaberWindowsHost` — Win32 Job Objects, HttpClient, WS, JS
 - **`dotnet/Faber.WasmRuntime/`**: Cross-platform `.NET 8` Wasmtime runtime implementing 100% of `faber_rt_v1` + `faber_aggregate` + host transcendental math + `list<float>` routes.
 - **`dotnet/Faber.Windows/`**: `FaberWindowsHost`, `FaberWindowsVault` (DPAPI), `FaberWindowsClipboard`, `FaberWindowsDisk`, `FaberWindowsAudioIn`, `FaberWindowsInput`, `FaberWindowsLaunchAtLogin`, `FaberWindowsJobObject`, `FaberWindowsJsonCache`, `FaberWasmHotReloader`, `FaberObservableStore`, and `FaberGameSurface`.
 - **`bin/faber-windows` & `bin/faber-windows.ps1`**: Sub-second `.fab → dist/app.wasm` build and live `--watch` tool.
-- **Examples:**
+- **Examples & Guides:**
+  - `docs/cross-platform.md` — Sharing one pure-Faber core library across macOS (`@faberlang/apple`) and Windows (`@faberlang/windows`).
   - `examples/diskwatch/` — System-tray disk-usage & fill-rate monitor (pure-Faber trend/hysteresis core + WPF `.NET 8` tray icon, notifications & floating HUD).
   - `examples/dictate/` — Push-to-talk voice dictation tray app (pure-Faber 30 ms VAD & cleanup core + WPF `.NET 8` global `Ctrl+Shift+Space` hotkey, `waveIn*` mic capture, floating non-activating 5-bar level pill & `Ctrl+V` paste).
   - `examples/bouncing-arena/` — Pure-Faber 60/120Hz 2D arena core (`src/main.fab`) + C# Wasmtime host.

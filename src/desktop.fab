@@ -48,6 +48,10 @@ answer 'windows:window/is_visible' (string id) external → bool
 
 answer 'windows:window/active_title' () external → string
 
+answer 'windows:window/foreground_info' () external → string
+
+answer 'windows:window/process_bounds' (string name) external → string
+
 answer 'windows:hotkey/register' (list<string> args) external → bool
 
 answer 'windows:hotkey/unregister' (string id) external → bool
@@ -94,6 +98,16 @@ fn find_process_by_name(string name) → bool {
 @ public
 fn active_window_title() → string {
     return call 'windows:window/active_title' ⊥ ""
+}
+
+@ public
+fn foreground_window_info() → string {
+    return call 'windows:window/foreground_info' ⊥ "{}"
+}
+
+@ public
+fn process_window_bounds(string name) → string {
+    return call 'windows:window/process_bounds' (name) ⊥ "{}"
 }
 
 @ public

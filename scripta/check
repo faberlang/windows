@@ -2,8 +2,27 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-LIB_HOME="${LIBRARY_HOME:-$(cd "$ROOT/.." && pwd)}"
 FABER_BIN="${FABER:-faber}"
+TMP_LIB_HOME=""
+HIR_TMP=""
+cleanup() {
+    [ -n "$HIR_TMP" ] && [ -f "$HIR_TMP" ] && unlink "$HIR_TMP" || true
+    if [ -n "$TMP_LIB_HOME" ] && [ -d "$TMP_LIB_HOME" ]; then
+        [ -L "$TMP_LIB_HOME/windows" ] && unlink "$TMP_LIB_HOME/windows" || true
+        rmdir "$TMP_LIB_HOME" || true
+    fi
+}
+trap cleanup EXIT
+
+if [ -n "${LIBRARY_HOME:-}" ]; then
+    LIB_HOME="$LIBRARY_HOME"
+elif [ "$(basename "$ROOT")" = "windows" ]; then
+    LIB_HOME="$(cd "$ROOT/.." && pwd)"
+else
+    TMP_LIB_HOME="$(mktemp -d)"
+    ln -s "$ROOT" "$TMP_LIB_HOME/windows"
+    LIB_HOME="$TMP_LIB_HOME"
+fi
 
 echo "==> Checking @faberlang/windows formatting (--common)..."
 "$FABER_BIN" format --common --check "$ROOT/src"
@@ -26,7 +45,6 @@ if [ -n "${FABER_EMIT_WASM_BIN:-}" ] && [ -x "${FABER_EMIT_WASM_BIN}" ]; then
     mkdir -p "$ROOT/examples/bouncing-arena/dist"
     WASM_OUT="$ROOT/examples/bouncing-arena/dist/app.wasm"
     HIR_TMP="$(mktemp)"
-    trap 'rm -f "$HIR_TMP"' EXIT
     "$FABER_BIN" emit --target hir --library-home "$LIB_HOME" "$ROOT/examples/bouncing-arena/src/main.fab" > "$HIR_TMP"
     "$FABER_EMIT_WASM_BIN" emit "$HIR_TMP" > "$WASM_OUT"
     echo "    emitted $WASM_OUT ($(wc -c < "$WASM_OUT" | tr -d ' ') bytes)"
