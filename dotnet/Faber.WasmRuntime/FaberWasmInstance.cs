@@ -198,6 +198,14 @@ public sealed class FaberWasmInstance : IDisposable
         return Texts.Read(fn());
     }
 
+    /// <summary>Call an exported <c>(string, string) -&gt; string</c> function with interned text handles.</summary>
+    public string CallTextPair(string exportName, string first, string second)
+    {
+        var fn = _instance.GetFunction<int, int, int>(exportName)
+            ?? throw new MissingMethodException($"Wasm module does not export (text, text) -> text function '{exportName}'.");
+        return Texts.Read(fn(Texts.Intern(first), Texts.Intern(second)));
+    }
+
     /// <summary>Zero-copy view over a slice of Wasm linear memory as <c>double</c>s (for game buffers).</summary>
     public ReadOnlySpan<double> ReadLinearMemoryDoubles(int byteOffset, int count)
     {

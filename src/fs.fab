@@ -29,6 +29,12 @@ answer 'windows:fs/mkdir_all' (string path) external → bool
 
 answer 'windows:fs/remove' (string path) external → bool
 
+answer 'windows:fs/read_tail' (list<string> args) external → string
+
+answer 'windows:fs/watch_start' (list<string> args) external → bool
+
+answer 'windows:fs/watch_stop' (string id) external → bool
+
 @ public
 fn read_text(string path) → string {
     return call 'windows:fs/read_text' (path) ⊥ ""
@@ -82,4 +88,19 @@ fn mkdir_all(string path) → bool {
 @ public
 fn remove(string path) → bool {
     return call 'windows:fs/remove' (path) ⊥ false
+}
+
+@ public
+fn read_tail(string path, int byte_offset) → string {
+    return call 'windows:fs/read_tail' ([path, "§"(byte_offset)]) ⊥ ""
+}
+
+@ public
+fn watch_start(string id, string path, string filter, string event_route) → bool {
+    return call 'windows:fs/watch_start' ([id, path, filter, event_route]) ⊥ false
+}
+
+@ public
+fn watch_stop(string id) → bool {
+    return call 'windows:fs/watch_stop' (id) ⊥ false
 }

@@ -20,6 +20,8 @@ answer 'windows:process/is_running' (string id) external → bool
 
 answer 'windows:process/list' () external → string
 
+answer 'windows:process/find_by_name' (string name) external → bool
+
 answer 'windows:notify/post' (list<string> args) external → bool
 
 answer 'windows:notify/remove' (string id) external → void
@@ -43,6 +45,8 @@ answer 'windows:window/hide' (string id) external → bool
 answer 'windows:window/close' (string id) external → bool
 
 answer 'windows:window/is_visible' (string id) external → bool
+
+answer 'windows:window/active_title' () external → string
 
 answer 'windows:hotkey/register' (list<string> args) external → bool
 
@@ -80,6 +84,16 @@ fn is_running(string id) → bool {
 @ public
 fn list_processes() → string {
     return call 'windows:process/list' ⊥ "[]"
+}
+
+@ public
+fn find_process_by_name(string name) → bool {
+    return call 'windows:process/find_by_name' (name) ⊥ false
+}
+
+@ public
+fn active_window_title() → string {
+    return call 'windows:window/active_title' ⊥ ""
 }
 
 @ public

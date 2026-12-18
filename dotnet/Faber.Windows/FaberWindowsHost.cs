@@ -24,10 +24,12 @@ public class FaberWindowsHost : IDisposable
     private readonly ConcurrentDictionary<string, ManagedWebSocket> _websockets = new();
     private readonly ConcurrentDictionary<string, Timer> _timers = new();
     private readonly ConcurrentDictionary<string, ManagedProcess> _processes = new();
+    private readonly ConcurrentDictionary<string, FileSystemWatcher> _watchers = new();
     private readonly FaberWindowsJobObject _jobObject = new();
     private readonly Dictionary<string, string> _settings;
     private readonly string _settingsPath;
 
+    public FaberWindowsVault Vault { get; }
     public FaberGameSurface Game { get; } = new();
 
     public event Action<string>? UiInvalidated;
@@ -47,6 +49,7 @@ public class FaberWindowsHost : IDisposable
             _appName);
         _settingsPath = Path.Combine(localDir, "settings.json");
         _settings = LoadSettings(_settingsPath);
+        Vault = new FaberWindowsVault(Path.Combine(localDir, "vault"));
     }
 
     /// <summary>Register all standard <c>@faberlang/windows:*</c> route handlers on <paramref name="wasm"/>.</summary>
@@ -107,6 +110,45 @@ public class FaberWindowsHost : IDisposable
             if (File.Exists(p)) { File.Delete(p); return true; }
             if (Directory.Exists(p)) { Directory.Delete(p, true); return true; }
             return false;
+        });
+        wasm.RegisterRoute("@faberlang/windows:fs/read_tail", opener =>
+        {
+            var args = UnpackStrings(opener);
+            if (args.Length < 2) return "{\"offset\":0,\"text\":\"\"}";
+            var offset = long.TryParse(args[1], CultureInfo.InvariantCulture, out var parsed) ? parsed : 0L;
+            return ReadTailJson(args[0], offset);
+        });
+        wasm.RegisterRoute("@faberlang/windows:fs/watch_start", (opener, answer) => StartWatcher(UnpackStrings(opener), answer));
+        wasm.RegisterRoute("@faberlang/windows:fs/watch_stop", opener => StopWatcher(opener?.ToString() ?? ""));
+
+        // --- windows:vault/* (Windows DPAPI) ---
+        wasm.RegisterRoute("@faberlang/windows:vault/get", opener =>
+        {
+            var args = UnpackStrings(opener);
+            return args.Length >= 2 ? Vault.Get(args[0], args[1]) : "";
+        });
+        wasm.RegisterRoute("@faberlang/windows:vault/set", opener =>
+        {
+            var args = UnpackStrings(opener);
+            return args.Length >= 3 && Vault.Set(args[0], args[1], args[2]);
+        });
+        wasm.RegisterRoute("@faberlang/windows:vault/delete", opener =>
+        {
+            var args = UnpackStrings(opener);
+            return args.Length >= 2 && Vault.Delete(args[0], args[1]);
+        });
+        wasm.RegisterRoute("@faberlang/windows:vault/exists", opener =>
+        {
+            var args = UnpackStrings(opener);
+            return args.Length >= 2 && Vault.Exists(args[0], args[1]);
+        });
+
+        // --- windows:clipboard/* (Win32 Unicode clipboard) ---
+        wasm.RegisterRoute("@faberlang/windows:clipboard/get_text", _ => FaberWindowsClipboard.GetText());
+        wasm.RegisterRoute("@faberlang/windows:clipboard/set_text", opener =>
+        {
+            FaberWindowsClipboard.SetText(opener?.ToString() ?? "");
+            return null;
         });
 
         // --- windows:settings/* ---
@@ -243,6 +285,10 @@ public class FaberWindowsHost : IDisposable
             _processes.TryGetValue(opener?.ToString() ?? "", out var mp) && !mp.Process.HasExited);
         wasm.RegisterRoute("@faberlang/windows:process/list", _ =>
             JsonSerializer.Serialize(_processes.Keys.OrderBy(k => k)));
+        wasm.RegisterRoute("@faberlang/windows:process/find_by_name", opener =>
+            FaberWindowsDesktopNative.IsSystemProcessRunning(opener?.ToString() ?? ""));
+        wasm.RegisterRoute("@faberlang/windows:window/active_title", _ =>
+            FaberWindowsDesktopNative.GetActiveWindowTitle());
 
         // --- windows:game/* ---
         wasm.RegisterRoute("@faberlang/windows:game/window_create", opener =>
@@ -575,10 +621,83 @@ public class FaberWindowsHost : IDisposable
         public Process Process { get; } = process;
     }
 
+    private static string ReadTailJson(string path, long byteOffset)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            return JsonSerializer.Serialize(new { offset = 0L, text = "" });
+        }
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var start = byteOffset < 0 || byteOffset > stream.Length ? 0L : byteOffset;
+            stream.Seek(start, SeekOrigin.Begin);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+            var text = reader.ReadToEnd();
+            return JsonSerializer.Serialize(new { offset = stream.Position, text });
+        }
+        catch
+        {
+            return JsonSerializer.Serialize(new { offset = Math.Max(0L, byteOffset), text = "" });
+        }
+    }
+
+    private bool StartWatcher(string[] args, Func<string, string, string?> answer)
+    {
+        if (args.Length < 4) return false;
+        var id = args[0];
+        var path = args[1];
+        var filter = string.IsNullOrWhiteSpace(args[2]) ? "*" : args[2];
+        var eventRoute = args[3];
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(path)) return false;
+
+        string dir;
+        if (Directory.Exists(path))
+        {
+            dir = path;
+        }
+        else if (File.Exists(path))
+        {
+            dir = Path.GetDirectoryName(path) ?? ".";
+            if (filter == "*") filter = Path.GetFileName(path);
+        }
+        else
+        {
+            return false;
+        }
+
+        StopWatcher(id);
+        var watcher = new FileSystemWatcher(dir, filter)
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
+            EnableRaisingEvents = true,
+        };
+        void Emit(string kind, string fullPath)
+        {
+            var payload = JsonSerializer.Serialize(new { id, kind, path = fullPath });
+            _dispatchToUi(() => answer(eventRoute, payload));
+        }
+        watcher.Changed += (_, e) => Emit("changed", e.FullPath);
+        watcher.Created += (_, e) => Emit("created", e.FullPath);
+        watcher.Deleted += (_, e) => Emit("deleted", e.FullPath);
+        watcher.Renamed += (_, e) => Emit("renamed", e.FullPath);
+        _watchers[id] = watcher;
+        return true;
+    }
+
+    private bool StopWatcher(string id)
+    {
+        if (!_watchers.TryRemove(id, out var watcher)) return false;
+        watcher.EnableRaisingEvents = false;
+        watcher.Dispose();
+        return true;
+    }
+
     public void Dispose()
     {
         foreach (var t in _timers.Values) t.Dispose();
         _timers.Clear();
+        foreach (var id in _watchers.Keys.ToArray()) StopWatcher(id);
         foreach (var cts in _httpRequests.Values) { cts.Cancel(); cts.Dispose(); }
         _httpRequests.Clear();
         foreach (var id in _websockets.Keys.ToArray()) CloseWebSocket(id);

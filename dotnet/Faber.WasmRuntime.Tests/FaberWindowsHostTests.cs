@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
 using Faber.WasmRuntime;
 using Faber.Windows;
 using Xunit;
@@ -120,5 +123,138 @@ public sealed class FaberWindowsHostTests
         Assert.True(wasm.CallHandleF64("arena_player_x", world) > 640.0);
         Assert.True(host.Game.LatestDrawCommands.Length >= 5);
         Assert.Equal(FaberGameSurface.CmdClear, host.Game.LatestDrawCommands[0]);
+    }
+
+    [Fact]
+    public void DpapiVaultEncryptsRoundTripsAndDeletesSecrets()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"faber-vault-test-{Guid.NewGuid():N}");
+        try
+        {
+            var vault = new FaberWindowsVault(tempDir);
+            const string secret = "super-secret-companion-token-42";
+
+            Assert.False(vault.Exists("companion", "api_key"));
+            Assert.True(vault.Set("companion", "api_key", secret));
+            Assert.True(vault.Exists("companion", "api_key"));
+            Assert.Equal(secret, vault.Get("companion", "api_key"));
+
+            if (OperatingSystem.IsWindows())
+            {
+                var files = Directory.GetFiles(tempDir, "*.bin");
+                Assert.Single(files);
+                var rawText = Encoding.UTF8.GetString(File.ReadAllBytes(files[0]));
+                Assert.DoesNotContain(secret, rawText, StringComparison.Ordinal);
+            }
+
+            Assert.True(vault.Delete("companion", "api_key"));
+            Assert.False(vault.Exists("companion", "api_key"));
+            Assert.Equal(string.Empty, vault.Get("companion", "api_key"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DesktopNativeFindsCurrentProcessAndReadsForegroundTitle()
+    {
+        using var current = Process.GetCurrentProcess();
+        Assert.True(FaberWindowsDesktopNative.IsSystemProcessRunning(current.ProcessName));
+        Assert.True(FaberWindowsDesktopNative.IsSystemProcessRunning(current.ProcessName + ".exe"));
+        Assert.False(FaberWindowsDesktopNative.IsSystemProcessRunning("faber_definitely_not_a_real_process_xyz"));
+
+        // Headless CI runners may have no foreground window, so simply assert no exception and non-null string.
+        var title = FaberWindowsDesktopNative.GetActiveWindowTitle();
+        Assert.NotNull(title);
+    }
+
+    [Fact]
+    public void ReadTailTracksIncrementalLogAppendsViaWasmRoute()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"faber-tail-test-{Guid.NewGuid():N}.log");
+        try
+        {
+            File.WriteAllText(tempFile, "line1\n", new UTF8Encoding(false));
+
+            const string wat = """
+            (module
+              (import "faber_rt_v1" "__faber_rt_v1_text_from_mem" (func $text_from_mem (param i32 i32) (result i32)))
+              (import "faber_rt_v1" "__faber_rt_v1_array_new" (func $array_new (param i32) (result i32)))
+              (import "faber_rt_v1" "__faber_rt_v1_array_push" (func $array_push (param i32 i64) (result i32)))
+              (import "faber_rt_v1" "__faber_rt_v1_route_call_text" (func $route_text (param i32 i32 i64) (result i32)))
+              (memory (export "memory") 1)
+              (data (i32.const 0) "@faberlang/windows:fs/read_tail")
+              (func (export "tail") (param $pathH i32) (param $offsetH i32) (result i32)
+                (local $args i32)
+                (local.set $args (call $array_new (i32.const 3)))
+                (drop (call $array_push (local.get $args) (i64.extend_i32_u (local.get $pathH))))
+                (drop (call $array_push (local.get $args) (i64.extend_i32_u (local.get $offsetH))))
+                (call $route_text
+                  (call $text_from_mem (i32.const 0) (i32.const 31))
+                  (i32.const 5)
+                  (i64.extend_i32_u (local.get $args)))
+              )
+            )
+            """;
+
+            using var host = new FaberWindowsHost("FaberTailTest");
+            using var wasm = FaberWasmInstance.LoadText(wat);
+            host.Install(wasm);
+
+            var firstJson = wasm.CallTextPair("tail", tempFile, "0");
+            using var firstDoc = JsonDocument.Parse(firstJson);
+            Assert.Equal("line1\n", firstDoc.RootElement.GetProperty("text").GetString());
+            var offset1 = firstDoc.RootElement.GetProperty("offset").GetInt64();
+            Assert.Equal(6, offset1);
+
+            File.AppendAllText(tempFile, "line2\n", new UTF8Encoding(false));
+            var secondJson = wasm.CallTextPair("tail", tempFile, offset1.ToString());
+            using var secondDoc = JsonDocument.Parse(secondJson);
+            Assert.Equal("line2\n", secondDoc.RootElement.GetProperty("text").GetString());
+            Assert.Equal(12, secondDoc.RootElement.GetProperty("offset").GetInt64());
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void HotReloaderSwapsWasmInstanceWhenFileChanges()
+    {
+        static byte[] MakeConstModule(byte val) =>
+        [
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+            0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f,
+            0x03, 0x02, 0x01, 0x00,
+            0x07, 0x0b, 0x01, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x00, 0x00,
+            0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, (byte)(val & 0x7f), 0x0b,
+        ];
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"faber-hotreload-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var wasmPath = Path.Combine(tempDir, "app.wasm");
+        try
+        {
+            File.WriteAllBytes(wasmPath, MakeConstModule(1));
+            using var reloadedSignal = new ManualResetEventSlim(false);
+            using var reloader = new FaberWasmHotReloader(
+                wasmPath,
+                bytes => FaberWasmInstance.Load(bytes),
+                debounce: TimeSpan.FromMilliseconds(50));
+
+            Assert.Equal(1, reloader.Current.CallI32("version"));
+            reloader.Reloaded += _ => reloadedSignal.Set();
+
+            File.WriteAllBytes(wasmPath, MakeConstModule(2));
+            Assert.True(reloadedSignal.Wait(TimeSpan.FromSeconds(5)), "Expected hot-reload event within 5s");
+            Assert.Equal(2, reloader.Current.CallI32("version"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 }
